@@ -7,6 +7,16 @@ from sklearn.model_selection import train_test_split
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, confusion_matrix
+import streamlit as st
+import pandas as pd
+import numpy as np
+import plotly.express as px
+import plotly.graph_objects as go
+from sklearn.model_selection import train_test_split
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score, confusion_matrix
+from deep_translator import GoogleTranslator   # <-- 바로 이 줄을 추가!
 
 # 페이지 기본 설정
 st.set_page_config(page_title="AI 대중 인식 및 사회 문제 심층 분석 리포트", layout="wide")
@@ -278,13 +288,28 @@ with tab4:
         st.plotly_chart(fig_kw, use_container_width=True)
 
     st.markdown("---")
-    st.markdown("#### ✍️ 직접 영어 문장 넣어보기 (실시간 감성 예측)")
-    user_text = st.text_input("AI에 관한 영어 문장을 입력해 보세요:", "AI will improve healthcare and education for everyone.")
-    if user_text:
-        vec_in = vectorizer.transform([user_text])
-        pred = model.predict(vec_in)[0]
-        prob = model.predict_proba(vec_in)[0][pred] * 100
-        if pred == 1:
-            st.success(f"예측 결과: **긍정적 (기대)** — {prob:.1f}% 확신")
-        else:
-            st.error(f"예측 결과: **부정/중립 (우려)** — {prob:.1f}% 확신")
+st.markdown("---")
+ st.markdown("#### ✍️ 직접 문장 넣어보기 (한국어·영어 모두 가능!)")
+ user_text = st.text_input(
+     "AI에 관한 생각을 자유롭게 입력해 보세요:",
+     "인공지능은 앞으로 의료와 교육 분야를 크게 발전시킬 것이다."
+ )
+ if user_text:
+     try:
+         # 한국어가 포함되어 있으면 자동으로 영어로 번역
+         if any('\uac00' <= ch <= '\ud7a3' for ch in user_text):
+             eng_text = GoogleTranslator(source='ko', target='en').translate(user_text)
+             st.caption(f"🌐 자동 번역된 문장: *{eng_text}*")
+         else:
+             eng_text = user_text
+
+         vec_in = vectorizer.transform([eng_text])
+         pred = model.predict(vec_in)[0]
+         prob = model.predict_proba(vec_in)[0][pred] * 100
+
+         if pred == 1:
+             st.success(f"예측 결과: **긍정적 (기대)** — {prob:.1f}% 확신")
+         else:
+             st.error(f"예측 결과: **부정/중립 (우려)** — {prob:.1f}% 확신")
+     except Exception as e:
+         st.warning("번역 서버 연결에 잠시 문제가 생겼습니다. 영어로 입력하거나 잠시 후 다시 시도해 주세요.")
