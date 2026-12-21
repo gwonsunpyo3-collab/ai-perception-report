@@ -8,62 +8,172 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, confusion_matrix
 from deep_translator import GoogleTranslator
 
-st.set_page_config(page_title="AI 대중 인식 분석", layout="wide")
-st.title("🤖 AI 대중 인식 변화와 사회 문제 분석")
-st.caption("학번: 20103 | 출처: Kaggle (NYT 기사, 1986~2016)")
+st.set_page_config(page_title="AI 대중 인식 분석 리포트", layout="wide")
+
+st.title("🤖 인공지능(AI)에 대한 대중의 인식 변화와 사회 문제 분석")
+st.caption("학번: 20103 | 데이터 출처: Kaggle (NYT 기사 기반, 1986~2016)")
 
 @st.cache_data
-def load_data():
+def load_and_clean_data():
     df = pd.read_csv("robot-ai-all-public.csv", encoding="latin1", low_memory=False)
-    rs = df.shape
+    raw_shape = df.shape
     df = df.iloc[:, :27]
     df["Article Date"] = pd.to_datetime(df["Article Date"], errors="coerce")
-    df = df.dropna(subset=["Article Date"]).sort_values("Article Date").reset_index(drop=True)
+    df = df.dropna(subset=["Article Date"])
+    df = df.sort_values(by="Article Date", ascending=True).reset_index(drop=True)
     df["Year"] = df["Article Date"].dt.year
     df["AI Mood"] = pd.to_numeric(df["AI Mood"], errors="coerce")
     df = df.dropna(subset=["AI Mood", "Paragraph"])
-    return rs, df
+    return raw_shape, df
 
-rs, df = load_data()
+raw_shape, df = load_and_clean_data()
 
-st.sidebar.header("🔎 기간 설정")
-my, xy = int(df["Year"].min()), int(df["Year"].max())
-yr = st.sidebar.slider("연도", my, xy, (my, xy))
-fdf = df[(df["Year"] >= yr[0]) & (df["Year"] <= yr[1])].copy()
+st.sidebar.header("🔎 분석 기간 설정")
+min_year, max_year = int(df["Year"].min()), int(df["Year"].max())
+selected_years = st.sidebar.slider("연도 범위", min_year, max_year, (min_year, max_year))
+filtered_df = df[(df["Year"] >= selected_years[0]) & (df["Year"] <= selected_years[1])].copy()
 
-c1, c2, c3, c4 = st.columns(4)
-c1.metric("원본", f"{rs[0]:,}×{rs[1]}")
-c2.metric("분석 기사", f"{len(fdf):,}건")
-c3.metric("평균 점수", f"{fdf['AI Mood'].mean():.2f}/5")
-c4.metric("긍정 비율", f"{(fdf['AI Mood']>=4).mean()*100:.1f}%")
+st.sidebar.markdown("---")
+st.sidebar.markdown(f"**선택 기간:** {selected_years[0]}년 ~ {selected_years[1]}년")
+st.sidebar.markdown(f"**분석 기사 수:** {len(filtered_df):,}건")
+
+col1, col2, col3, col4 = st.columns(4)
+col1.metric("원본 데이터 크기", f"{raw_shape[0]:,}행 × {raw_shape[1]}열")
+col2.metric("분석 대상 기사 수", f"{len(filtered_df):,}건")
+col3.metric("평균 AI 인식 점수", f"{filtered_df['AI Mood'].mean():.2f} / 5.0")
+pos_ratio = (filtered_df["AI Mood"] >= 4).mean() * 100
+col4.metric("긍정적 기사 비율", f"{pos_ratio:.1f}%")
+
 st.markdown("---")
 
-t1, t2, t3, t4 = st.tabs(["📈 추이", "⚖️ 기대vs우려", "🌍 사회문제", "🧠 감성예측"])
+tab1, tab2, tab3, tab4 = st.tabs([
+    "📈 1. 연도별 추이",
+    "⚖️ 2. 기대 vs 우려",
+    "🌍 3. 사회 문제 해설",
+    "🧠 4. AI 감성 예측",
+])
 
-with t1:
-    st.subheader(f"{yr[0]}~{yr[1]}년 기사 수 및 인식 변화")
-    yc = fdf["Year"].value_counts().sort_index().reset_index()
-    yc.columns = ["연도", "건수"]
-    ym = fdf.groupby("Year")["AI Mood"].mean().reset_index()
-    ym.columns = ["연도", "점수"]
-    a, b = st.columns(2)
-    a.plotly_chart(px.bar(yc, x="연도", y="건수", title="연도별 기사 수"), use_container_width=True)
-    f2 = px.line(ym, x="연도", y="점수", markers=True, title="평균 인식 점수")
-    f2.add_hline(y=3.0, line_dash="dash", line_color="gray")
-    b.plotly_chart(f2, use_container_width=True)
-    st.info("2010년대 이후 AI 기사가 급증했으며 평균 점수는 3.1~3.4점입니다.")
+with tab1:
+    st.subheader(f"{selected_years[0]}년 ~ {selected_years[1]}년 AI 기사 건수 및 인식 변화")
 
-with t2:
-    st.subheader("기대 vs 우려 요인 비교")
-    nc = {"Controling AI (negative)":"통제 불능","Cyborg (negative)":"인간-기계","Ethics (negative)":"윤리 문제","Military (negative)":"군사·무기","Progress (negative)":"발전 부작용","Singularity (negative)":"특이점","Work (negative)":"일자리 감소"}
-    pc = {"Cyborg (positive)":"신체 향상","Decisions (positive)":"의사결정","Education (positive)":"교육 혁신","Entertain (positive)":"오락","Healthcare (positive)":"의료·건강","Singularity (positive)":"초지능","Transportation (positive)":"자율주행","Work (positive)":"업무 효율"}
-    nd = [{"요인":v,"횟수":int(pd.to_numeric(fdf[k],errors="coerce").sum())} for k,v in nc.items() if k in fdf.columns]
-    pd_l = [{"요인":v,"횟수":int(pd.to_numeric(fdf[k],errors="coerce").sum())} for k,v in pc.items() if k in fdf.columns]
-    a, b = st.columns(2)
-    a.plotly_chart(px.bar(pd.DataFrame(nd).sort_values("횟수"), x="횟수", y="요인", orientation="h", title="⚠️ 우려", color_discrete_sequence=["#ef4444"]), use_container_width=True)
-    b.plotly_chart(px.bar(pd.DataFrame(pd_l).sort_values("횟수"), x="횟수", y="요인", orientation="h", title="✨ 기대", color_discrete_sequence=["#10b981"]), use_container_width=True)
+    yearly_count = filtered_df["Year"].value_counts().sort_index().reset_index()
+    yearly_count.columns = ["연도", "기사 건수"]
 
-with t3:
-    st.subheader("AI 시대의 핵심 사회 문제")
-    st.markdown("### 🚨 1) 일자리 대체와 양극화")
-    st.write("단순 업무와 전문직까지 대체 확산 → AI 리터러시·재교육 필요")
+    yearly_mood = filtered_df.groupby("Year")["AI Mood"].mean().reset_index()
+    yearly_mood.columns = ["연도", "평균 인식 점수"]
+
+    c1, c2 = st.columns(2)
+    with c1:
+        fig_cnt = px.bar(
+            yearly_count, x="연도", y="기사 건수",
+            title="연도별 AI 관련 기사 건수",
+            color_discrete_sequence=["#2563eb"],
+        )
+        st.plotly_chart(fig_cnt, use_container_width=True)
+
+    with c2:
+        fig_mood = px.line(
+            yearly_mood, x="연도", y="평균 인식 점수", markers=True,
+            title="연도별 평균 AI 인식 점수 (1~5점)",
+            color_discrete_sequence=["#dc2626"],
+        )
+        fig_mood.add_hline(y=3.0, line_dash="dash", line_color="gray")
+        st.plotly_chart(fig_mood, use_container_width=True)
+
+    st.info(
+        "**📌 그래프 해석**\n\n"
+        "* 1980~90년대 연 100건 내외였던 기사가 2015년에는 **900건 이상**으로 급증했습니다.\n"
+        "* 평균 인식 점수는 3.1~3.4점(약간 긍정~중립)을 유지하지만, 기술 발전과 함께 기대와 우려가 교차합니다."
+    )
+
+    section_map = {
+        "Technology": "기술",
+        "Business": "경제·비즈니스",
+        "Science": "과학",
+        "Opinion": "오피니언·사설",
+        "Arts": "문화·예술",
+        "U.S.": "미국 사회",
+        "World": "국제",
+        "New York and Region": "지역 뉴스",
+        "Health": "건강·의료",
+        "Sports": "스포츠",
+        "Movies": "영화",
+        "Books": "도서",
+    }
+    top_sec = filtered_df["NYT section"].value_counts().head(7).reset_index()
+    top_sec.columns = ["섹션명", "기사 건수"]
+    top_sec["섹션"] = top_sec["섹션명"].map(lambda x: section_map.get(x, x))
+    top_sec = top_sec.sort_values("기사 건수", ascending=True)
+
+    fig_sec = px.bar(
+        top_sec, x="기사 건수", y="섹션", orientation="h",
+        title="AI를 가장 많이 다룬 상위 7개 뉴스 섹션",
+        color_discrete_sequence=["#0d9488"],
+    )
+    st.plotly_chart(fig_sec, use_container_width=True)
+
+with tab2:
+    st.subheader("사람들은 AI의 어떤 점을 기대하고 우려할까?")
+
+    neg_map = {
+        "Controling AI (negative)": "AI 통제 불능",
+        "Cyborg (negative)": "인간-기계 융합",
+        "Ethics (negative)": "윤리·도덕성 문제",
+        "Military (negative)": "군사·무기화 위험",
+        "Progress (negative)": "기술 발전 부작용",
+        "Singularity (negative)": "특이점(인간 추월)",
+        "Work (negative)": "일자리 감소·대체",
+    }
+    pos_map = {
+        "Cyborg (positive)": "신체 능력 향상",
+        "Decisions (positive)": "의사결정 지원",
+        "Education (positive)": "교육 분야 혁신",
+        "Entertain (positive)": "오락·엔터테인먼트",
+        "Healthcare (positive)": "의료·건강 발전",
+        "Singularity (positive)": "초지능을 통한 도약",
+        "Transportation (positive)": "교통·자율주행 혁신",
+        "Work (positive)": "업무 효율 향상",
+    }
+
+    neg_data = []
+    for col, label in neg_map.items():
+        if col in filtered_df.columns:
+            val = int(pd.to_numeric(filtered_df[col], errors="coerce").sum())
+            neg_data.append({"요인": label, "언급 횟수": val})
+    neg_df = pd.DataFrame(neg_data).sort_values("언급 횟수", ascending=True)
+
+    pos_data = []
+    for col, label in pos_map.items():
+        if col in filtered_df.columns:
+            val = int(pd.to_numeric(filtered_df[col], errors="coerce").sum())
+            pos_data.append({"요인": label, "언급 횟수": val})
+    pos_df = pd.DataFrame(pos_data).sort_values("언급 횟수", ascending=True)
+
+    col_n, col_p = st.columns(2)
+    with col_n:
+        fig_neg = px.bar(
+            neg_df, x="언급 횟수", y="요인", orientation="h",
+            title="⚠️ 주요 우려(부정) 요인",
+            color_discrete_sequence=["#ef4444"],
+        )
+        st.plotly_chart(fig_neg, use_container_width=True)
+
+    with col_p:
+        fig_pos = px.bar(
+            pos_df, x="언급 횟수", y="요인", orientation="h",
+            title="✨ 주요 기대(긍정) 요인",
+            color_discrete_sequence=["#10b981"],
+        )
+        st.plotly_chart(fig_pos, use_container_width=True)
+
+    st.success(
+        "**💡 핵심 인사이트**\n\n"
+        "* **일자리(Work)**는 기대와 우려 양쪽에서 모두 상위권에 등장합니다.\n"
+        "* 생산성 향상에 대한 기대와 일자리 대체에 대한 불안이 동시에 존재합니다."
+    )
+
+with tab3:
+    st.subheader("데이터로 본 AI 시대의 핵심 사회 문제와 해결 과제")
+    st.write("기사에서 자주 언급된 우려 요인들을 오늘날의 실제 사회 문제와 연결해 정리했습니다.")
+
+    st.markdown("### 🚨 1) 일자리 대체와 경제적 양
