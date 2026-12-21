@@ -109,4 +109,22 @@ with tab1:
     ts = ts.sort_values("기사 건수", ascending=True)
 
     fig_sec = px.bar(
-        ts, x="기사 건수
+        ts, x="기사 건수", y="섹션", orientation="h",
+        title="AI를 가장 많이 다룬 상위 7개 뉴스 섹션",
+        color_discrete_sequence=["#0d9488"],
+    )
+    st.plotly_chart(fig_sec, use_container_width=True)
+
+with tab2:
+    st.subheader("AI에 대한 기대 vs 우려 요인 비교")
+
+    neg_map = {
+        "Controling AI (negative)": "AI 통제 불능",
+        "Cyborg (negative)": "인간-기계 융합",
+        "Ethics (negative)": "윤리·도덕성 문제",
+        "Military (negative)": "군사·무기화 위험",
+        "Progress (negative)": "기술 발전 부작용",
+        "Singularity (negative)": "특이점 위험",
+        "Work (negative)": "일자리 감소·대체",
+    }
+    pos_map =
