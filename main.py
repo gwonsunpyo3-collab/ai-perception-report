@@ -127,4 +127,13 @@ with tab2:
         "Singularity (negative)": "특이점 위험",
         "Work (negative)": "일자리 감소·대체",
     }
-    pos_map =
+    pos_map = {
+        "Cyborg (positive)": "신체 능력 향상",
+        "Decisions (positive)": "의사결정 지원",
+        "Education (positive)": "교육 분야 혁신",
+        "Entertain (positive)": "엔터테인먼트",
+        "Healthcare (positive)": "의료·건강 발전",
+        "Singularity (positive)": "초지능 도약",
+        "Transportation (positive)": "교통·자율주행",
+        "Work (positive)": "업무 효율 향상",
+    }
