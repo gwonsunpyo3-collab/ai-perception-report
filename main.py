@@ -199,8 +199,75 @@ with tab4:
     def train_clf(data):
         tmp = data.copy()
         tmp["label"] = (tmp["AI Mood"] >= 4).astype(int)
-        X_tr, X_te, y_tr, y_te = train_test_split(
+X_tr, X_te, y_tr, y_te = train_test_split(
             tmp["Paragraph"].astype(str),
             tmp["label"],
             test_size=0.2,
-            random
+            random_state=42,
+            stratify=tmp["label"],
+        )
+        vec = TfidfVectorizer(max_features=3000, stop_words="english")
+        X_tr_v = vec.fit_transform(X_tr)
+        X_te_v = vec.transform(X_te)
+        clf = LogisticRegression(max_iter=1000, class_weight="balanced")
+        clf.fit(X_tr_v, y_tr)
+        pred = clf.predict(X_te_v)
+        acc = accuracy_score(y_te, pred)
+        cm = confusion_matrix(y_te, pred)
+        return vec, clf, acc, cm
+
+    vec, clf, acc, cm = train_clf(df)
+    st.success(f"테스트 데이터 정확도: {acc * 100:.2f}%")
+
+    c_l, c_r = st.columns([1, 1.3])
+    with c_l:
+        fcm = px.imshow(
+            cm, text_auto=True,
+            x=["부정/중립 예측", "긍정 예측"],
+            y=["실제 부정/중립", "실제 긍정"],
+            color_continuous_scale="Blues",
+            title="혼동 행렬",
+        )
+        fcm.update_layout(coloraxis_showscale=False)
+        st.plotly_chart(fcm, use_container_width=True)
+
+    with c_r:
+        names = np.array(vec.get_feature_names_out())
+        coefs = clf.coef_[0]
+        p_idx = np.argsort(coefs)[-10:]
+        n_idx = np.argsort(coefs)[:10]
+        kdf = pd.DataFrame({
+            "단어": np.concatenate([names[n_idx], names[p_idx]]),
+            "점수": np.concatenate([coefs[n_idx], coefs[p_idx]]),
+            "구분": ["부정"] * 10 + ["긍정"] * 10,
+        })
+        fkw = px.bar(
+            kdf, x="점수", y="단어", color="구분", orientation="h",
+            title="긍정 vs 부정 핵심 단어 Top 10",
+            color_discrete_map={"부정": "#ef4444", "긍정": "#10b981"},
+        )
+        st.plotly_chart(fkw, use_container_width=True)
+
+    st.markdown("---")
+    st.markdown("#### 직접 문장 입력 (한국어·영어 모두 가능)")
+    txt = st.text_input(
+        "AI에 관한 생각을 입력해 보세요:",
+        "인공지능은 의료와 교육 분야를 발전시킬 것이다.",
+    )
+    if txt:
+        try:
+            is_kor = any("\uac00" <= ch <= "\ud7a3" for ch in txt)
+            if is_kor:
+                eng = GoogleTranslator(source="ko", target="en").translate(txt)
+                st.caption(f"번역된 문장: {eng}")
+            else:
+                eng = txt
+            xv = vec.transform([eng])
+            y_out = clf.predict(xv)[0]
+            prob = clf.predict_proba(xv)[0][y_out] * 100
+            if y_out == 1:
+                st.success(f"예측 결과: 긍정적 (기대) - {prob:.1f}%")
+            else:
+                st.error(f"예측 결과: 부정/중립 (우려) - {prob:.1f}%")
+        except Exception:
+            st.warning("번역 서버 연결에 실패했습니다. 영어로 입력해 보세요.")
