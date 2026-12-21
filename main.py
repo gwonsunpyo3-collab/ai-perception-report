@@ -66,4 +66,4 @@ with t2:
 with t3:
     st.subheader("AI 시대의 핵심 사회 문제")
     st.markdown("### 🚨 1) 일자리 대체와 양극화")
-    st.write("단순 업무와 전문직까지 대체 확산 → AI 리터러시·
+    st.write("단순 업무와 전문직까지 대체 확산 → AI 리터러시·재교육 필요")
