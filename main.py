@@ -6,7 +6,7 @@ from sklearn.model_selection import train_test_split
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, confusion_matrix
-from deep_translator import GoogleTranslator
+from deep_translator import GoogleTranslator, MyMemoryTranslator
 
 st.set_page_config(page_title="AI 대중 인식 분석", layout="wide")
 
@@ -255,13 +255,27 @@ with tab4:
         "인공지능은 의료와 교육 분야를 발전시킬 것이다.",
     )
     if txt:
-        try:
-            is_kor = any("\uac00" <= ch <= "\ud7a3" for ch in txt)
-            if is_kor:
-                eng = GoogleTranslator(source="ko", target="en").translate(txt)
+        is_kor = any("\uac00" <= ch <= "\ud7a3" for ch in txt)
+        eng = None
+
+        if is_kor:
+            try:
+                eng = MyMemoryTranslator(
+                    source="ko-KR", target="en-US"
+                ).translate(txt)
                 st.caption(f"번역된 문장: {eng}")
-            else:
-                eng = txt
+            except Exception:
+                try:
+                    eng = GoogleTranslator(
+                        source="ko", target="en"
+                    ).translate(txt)
+                    st.caption(f"번역된 문장: {eng}")
+                except Exception:
+                    eng = None
+        else:
+            eng = txt
+
+        if eng:
             xv = vec.transform([eng])
             y_out = clf.predict(xv)[0]
             prob = clf.predict_proba(xv)[0][y_out] * 100
@@ -269,5 +283,19 @@ with tab4:
                 st.success(f"예측 결과: 긍정적 (기대) - {prob:.1f}%")
             else:
                 st.error(f"예측 결과: 부정/중립 (우려) - {prob:.1f}%")
-        except Exception:
-            st.warning("번역 서버 연결에 실패했습니다. 영어로 입력해 보세요.")
+        else:
+            pos_words = [
+                "발전", "도움", "혁신", "편리", "기대",
+                "향상", "효율", "성장", "치료", "좋", "긍정",
+            ]
+            neg_words = [
+                "위험", "우려", "걱정", "실직", "대체",
+                "범죄", "부작용", "편향", "무서", "나쁘", "부정",
+            ]
+            p_cnt = sum(1 for w in pos_words if w in txt)
+            n_cnt = sum(1 for w in neg_words if w in txt)
+            st.caption("번역 서버 연결이 지연되어 한국어 키워드 기준으로 분석했습니다.")
+            if p_cnt > n_cnt:
+                st.success("예측 결과: 긍정적 (기대)")
+            else:
+                st.error("예측 결과: 부정/중립 (우려)")
